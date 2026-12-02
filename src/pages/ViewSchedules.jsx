@@ -48,6 +48,7 @@ import ConflictDialog from '../components/ConflictDialog';
 import SkippedPinsDialog from '../components/SkippedPinsDialog';
 // Add to imports at top
 import BulkAssignmentModal from '../components/BulkAssignmentModal';
+import { SOLVE_PROFILES, solveProfile } from '../utils/solveProfiles';
 
 const weekdayOrder = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const emptyDatesByWeekday = () =>
@@ -1433,9 +1434,13 @@ export default function ViewSchedules() {
           </Typography>
           <ToggleButtonGroup value={autoProfile} exclusive size="small"
             onChange={(e, v) => { if (v) setAutoProfile(v); }} disabled={autoGenerating}>
-            <ToggleButton value="SPREAD">Spread</ToggleButton>
-            <ToggleButton value="CONTINUITY">Continuity</ToggleButton>
+            {SOLVE_PROFILES.map((p) => (
+              <ToggleButton key={p.value} value={p.value}>{p.label}</ToggleButton>
+            ))}
           </ToggleButtonGroup>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+            {solveProfile(autoProfile).help}
+          </Typography>
           {autoError && <Alert severity="warning" sx={{ mt: 2 }}>{autoError}</Alert>}
           <Box sx={{ mt: 3 }}>
             <Button variant="contained" onClick={startAutoSolve} disabled={autoGenerating}
@@ -1479,14 +1484,12 @@ export default function ViewSchedules() {
               />
             )}
             {rotaData?.profile && (
-              <Tooltip title={rotaData.profile === 'CONTINUITY'
-                ? 'Solved for Continuity: carers kept in prior-period slots / stable weekly pattern'
-                : 'Solved for Spread: even hours across the team'}>
+              <Tooltip title={solveProfile(rotaData.profile).help}>
                 <Chip
-                  label={`Mode: ${rotaData.profile === 'CONTINUITY' ? 'Continuity' : 'Spread'}`}
+                  label={`Mode: ${solveProfile(rotaData.profile).label}`}
                   size="small"
                   sx={{ ml: 1 }}
-                  color={rotaData.profile === 'CONTINUITY' ? 'secondary' : 'info'}
+                  color={solveProfile(rotaData.profile).color}
                 />
               </Tooltip>
             )}

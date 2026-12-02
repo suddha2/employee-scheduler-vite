@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import axiosInstance from '../components/axiosInstance';
 import { API_ENDPOINTS } from '../api/endpoint';
 import { fmtDate } from '../utils/dates';
+import { solveProfile } from '../utils/solveProfiles';
 
 // Metric rows: key, label, tooltip, and `better` = which direction is "good"
 // ('high' | 'low' | null). Used to highlight the stronger column.
@@ -24,7 +25,6 @@ const METRICS = [
   ['filled', 'Filled slots', 'Slots with a carer assigned', 'high'],
 ];
 
-const PROFILE_COLOR = { SPREAD: 'info', CONTINUITY: 'secondary' };
 
 export default function CompareRotas() {
   const [params] = useSearchParams();
@@ -81,7 +81,7 @@ export default function CompareRotas() {
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
         <span>Rota {s.rotaId}</span>
         {s.found && s.profile && (
-          <Chip size="small" label={s.profile} color={PROFILE_COLOR[s.profile] || 'default'} sx={{ alignSelf: 'flex-start' }} />
+          <Chip size="small" label={solveProfile(s.profile).label} color={solveProfile(s.profile).color} sx={{ alignSelf: 'flex-start' }} />
         )}
         {s.found && s.startDate && (
           <Typography variant="caption" color="text.secondary">{fmtDate(s.startDate)} → {fmtDate(s.endDate)}</Typography>

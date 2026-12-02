@@ -37,6 +37,8 @@ export default function ManageServices() {
 
   const [tab, setTab] = usePersistedState('ui:services:tab', 'services');
   const [bulk, setBulk] = useState(null); // { name, initial } while the bulk dialog is open
+  // Set when a save to inactive is refused because the house still has shifts: { location, message }
+  const [closeOffer, setCloseOffer] = useState(null);
   const [bulkRun, setBulkRun] = useState(0); // bumps to reload the tabs after an update
 
   const showToast = (message, severity = 'success') => setToast({ message, severity });
@@ -99,6 +101,7 @@ export default function ManageServices() {
   const openCreate = () => {
     setForm(blankService());
     setRotaNameLocked(false);
+    setCloseOffer(null);
     setFormOpen(true);
   };
 
@@ -112,7 +115,15 @@ export default function ManageServices() {
       active: !!s.active,
     });
     setRotaNameLocked(!!s.staffrotaLocation);
+    setCloseOffer(null);
     setFormOpen(true);
+  };
+
+  // Inactive only hides a house from dropdowns; Close the house also takes it off the rota.
+  const openClose = (location) => {
+    setFormOpen(false);
+    setCloseOffer(null);
+    setBulk({ name: location, initial: { action: 'CLOSE' } });
   };
 
   const submit = async () => {
@@ -139,7 +150,12 @@ export default function ManageServices() {
       setFormOpen(false);
       await load();
     } catch (e) {
-      showToast(e.response?.data?.error || 'Save failed', 'error');
+      const data = e.response?.data;
+      if (data?.closeInstead) {
+        setCloseOffer({ location: data.closeInstead, message: data.error });
+      } else {
+        showToast(data?.error || 'Save failed', 'error');
+      }
     } finally {
       setSaving(false);
     }
@@ -281,9 +297,26 @@ export default function ManageServices() {
             </Grid>
             <Grid item xs={12}>
               <FormControlLabel control={
-                <Switch checked={form.active} onChange={(e) => setField('active', e.target.checked)} />
+                <Switch checked={form.active} onChange={(e) => { setField('active', e.target.checked); setCloseOffer(null); }} />
               } label="Active (offered as a choice)" />
+              {form.id != null && !form.active && !closeOffer && (
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                  Inactive only hides it from choices. To stop a house being rota'd (it has moved or shut),
+                  use Close the house instead.
+                </Typography>
+              )}
             </Grid>
+            {closeOffer && (
+              <Grid item xs={12}>
+                <Alert severity="warning" action={
+                  <Button color="inherit" size="small" onClick={() => openClose(closeOffer.location)}>
+                    Close the house
+                  </Button>
+                }>
+                  {closeOffer.message}
+                </Alert>
+              </Grid>
+            )}
           </Grid>
         </DialogContent>
         <DialogActions>

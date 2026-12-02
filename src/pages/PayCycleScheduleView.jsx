@@ -28,6 +28,7 @@ import { API_ENDPOINTS } from '../api/endpoint';
 import axiosInstance from '../components/axiosInstance';
 import { safeStorage } from '../utils/safeStorage';
 import { fmtDate } from '../utils/dates';
+import { SOLVE_PROFILES, solveProfile } from '../utils/solveProfiles';
 
 
 export default function PayCycleSchedule() {
@@ -877,13 +878,12 @@ export default function PayCycleSchedule() {
                         fullWidth
                         onChange={(e, val) => { if (val) setModeDialog((d) => ({ ...d, profile: val })); }}
                     >
-                        <ToggleButton value="SPREAD">Spread</ToggleButton>
-                        <ToggleButton value="CONTINUITY">Continuity</ToggleButton>
+                        {SOLVE_PROFILES.map((p) => (
+                            <ToggleButton key={p.value} value={p.value}>{p.label}</ToggleButton>
+                        ))}
                     </ToggleButtonGroup>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
-                        {modeDialog.profile === 'CONTINUITY'
-                            ? 'Continuity: keeps carers in their prior-period slots / stable weekly pattern. Uses fewer carers; some may fall below minimum hours.'
-                            : 'Spread: even hours across the whole team; avoids overloading. Lower week-to-week continuity.'}
+                        {solveProfile(modeDialog.profile).help}
                     </Typography>
                     {modeDialog.action === 'regenerate' && (
                         <Alert severity="warning" sx={{ mt: 2 }}>
