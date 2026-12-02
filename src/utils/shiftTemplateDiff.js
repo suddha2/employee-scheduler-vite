@@ -6,6 +6,20 @@ export function getChangedFields(formData, originalFormData) {
 
   const changes = [];
 
+  if (formData.location !== originalFormData.location) {
+    changes.push({
+      field: 'Service Location',
+      from: originalFormData.location,
+      to: formData.location,
+    });
+  }
+  if (formData.shiftType !== originalFormData.shiftType) {
+    changes.push({
+      field: 'Shift Type',
+      from: originalFormData.shiftType,
+      to: formData.shiftType,
+    });
+  }
   if (formData.startTime !== originalFormData.startTime) {
     changes.push({
       field: 'Start Time',

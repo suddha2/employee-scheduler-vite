@@ -129,15 +129,13 @@ const ShiftTemplateForm = () => {
 
     // Fetch affected templates when bulk mode is enabled.
     //
-    // The cohort lookup *must* use the originally-loaded shiftType, not
-    // formData.shiftType. If the admin changed the dropdown to a new value
-    // before flipping bulk mode on, formData.shiftType is the *new* type and
-    // would point the bulk preview at the wrong rows (the existing templates
-    // of the target type, not the cohort the admin is logically editing).
-    // The bulk-update endpoint only mutates non-key fields anyway — it can't
-    // change shift type — so we always preview against the original.
+    // The cohort is always the ORIGINALLY-loaded house, shift type and times:
+    // house and type can be changed in bulk (applied to every day), so the
+    // form's current values may be the new ones. The times pick one part of a
+    // split shift (e.g. floats 12:00-20:00 and 16:00-20:00 on the same days),
+    // so each day appears once and the parts are never merged.
     useEffect(() => {
-        if (bulkEditMode && formData.location && originalFormData?.shiftType) {
+        if (bulkEditMode && originalFormData?.location && originalFormData?.shiftType) {
             fetchAffectedTemplates();
         }
     }, [bulkEditMode, originalFormData]);
@@ -192,21 +190,22 @@ const ShiftTemplateForm = () => {
         }
     };
 
-    // Fetch templates that will be affected by bulk edit.
-    // Lookup uses the original shiftType (see useEffect comment above) so a
-    // pending dropdown change doesn't redirect the preview at the wrong cohort.
+    // The bulk-edit cohort as loaded: house + type + this part's times (see above).
+    const bulkSelector = () => ({
+        location: originalFormData?.location || formData.location,
+        shiftType: originalFormData?.shiftType || formData.shiftType,
+        region: originalFormData?.region || formData.region,
+        startTime: originalFormData?.startTime || undefined,
+        endTime: originalFormData?.endTime || undefined
+    });
+
+    // Fetch templates that will be affected by bulk edit (one per day for this part).
     const fetchAffectedTemplates = async () => {
         setLoadingAffected(true);
         try {
             const response = await axiosInstance.get(
                 `${API_ENDPOINTS.shiftTemplates}/match`,
-                {
-                    params: {
-                        location: formData.location,
-                        shiftType: originalFormData?.shiftType || formData.shiftType,
-                        region: formData.region
-                    }
-                }
+                { params: bulkSelector() }
             );
             setAffectedTemplates(response.data || []);
         } catch (err) {
@@ -217,15 +216,10 @@ const ShiftTemplateForm = () => {
         }
     };
 
-    // Handle bulk mode toggle. When turning bulk ON, revert any pending shift
-    // type change in the form back to the originally-loaded value — bulk
-    // update can't change shift type, and leaving a stale change visible in
-    // the (now-disabled) dropdown misleads the admin about what's being saved.
+    // Handle bulk mode toggle. House and shift type stay editable: in bulk
+    // mode a change to either applies to every day of this shift.
     const handleBulkModeToggle = (event) => {
         const enabled = event.target.checked;
-        if (enabled && originalFormData) {
-            setFormData(prev => ({ ...prev, shiftType: originalFormData.shiftType }));
-        }
         setBulkEditMode(enabled);
 
         if (!enabled) {
@@ -300,17 +294,16 @@ const ShiftTemplateForm = () => {
             };
 
             if (isEditMode && bulkEditMode && affectedTemplates.length > 1) {
-                // ✅ Bulk update endpoint — cohort identified by the ORIGINAL
-                // shiftType (handleBulkModeToggle resets formData.shiftType to
-                // the original when bulk turns on, so they should already
-                // match; defaulting here is belt-and-braces).
+                // Bulk update: the cohort is the ORIGINAL house + type + this
+                // part's times; a new house or type goes in updates and is
+                // applied to every day.
                 await axiosInstance.put(
                     `${API_ENDPOINTS.shiftTemplates}/bulk-update`,
                     {
-                        location: formData.location,
-                        shiftType: originalFormData?.shiftType || formData.shiftType,
-                        region: formData.region,
+                        ...bulkSelector(),
                         updates: {
+                            location: formData.location !== originalFormData?.location ? formData.location : null,
+                            shiftType: formData.shiftType !== originalFormData?.shiftType ? formData.shiftType : null,
                             startTime: formData.startTime,
                             endTime: formData.endTime,
                             breakMinutes: payload.breakMinutes,
@@ -409,8 +402,8 @@ const ShiftTemplateForm = () => {
                                     </Typography>
                                     <Typography variant="caption" color="text.secondary">
                                         {bulkEditMode 
-                                            ? 'Changes will apply to ALL shift templates with same location and shift type'
-                                            : 'Apply changes to all days with same location and shift type'
+                                            ? 'Changes, including house and shift type, apply to every day of this shift (same house, type and times)'
+                                            : 'Apply changes to every day of this shift (same house, type and times)'
                                         }
                                     </Typography>
                                 </Box>
@@ -433,7 +426,7 @@ const ShiftTemplateForm = () => {
                                             {affectedTemplates.map((template, idx) => (
                                                 <Chip
                                                     key={idx}
-                                                    label={template.dayOfWeek}
+                                                    label={`${template.dayOfWeek} ${String(template.startTime || '').slice(0, 5)}–${String(template.endTime || '').slice(0, 5)}`}
                                                     size="small"
                                                     variant="outlined"
                                                 />
@@ -500,15 +493,15 @@ const ShiftTemplateForm = () => {
                                         setErrors({ ...errors, location: undefined });
                                     }
                                 }}
-                                disabled={!formData.region || bulkEditMode}
+                                disabled={!formData.region}
                                 renderInput={(params) => (
                                     <TextField
                                         {...params}
                                         label="Service Location"
                                         error={Boolean(errors.location)}
                                         helperText={
-                                            bulkEditMode
-                                                ? 'Read-only in bulk edit mode'
+                                            bulkEditMode && !errors.location
+                                                ? `Applies to all ${affectedTemplates.length} days`
                                                 : errors.location
                                                     || (locationHelp.isWholeService(formData.location) ? WHOLE_SERVICE_HINT : 'Select a service location')
                                         }
@@ -524,7 +517,6 @@ const ShiftTemplateForm = () => {
                                     value={formData.shiftType}
                                     onChange={handleChange('shiftType')}
                                     label="Shift Type"
-                                    disabled={bulkEditMode}
                                 >
                                     {shiftTypes.map((t) => (
                                         <MenuItem key={t.code} value={t.code}>
@@ -537,7 +529,7 @@ const ShiftTemplateForm = () => {
                                 )}
                                 {bulkEditMode && (
                                     <Typography variant="caption" color="warning.main">
-                                        Read-only in bulk edit mode
+                                        Applies to all {affectedTemplates.length} days
                                     </Typography>
                                 )}
                             </FormControl>
