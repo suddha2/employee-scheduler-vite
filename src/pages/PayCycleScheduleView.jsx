@@ -31,6 +31,52 @@ import { fmtDate } from '../utils/dates';
 import { SOLVE_PROFILES, solveProfile } from '../utils/solveProfiles';
 
 
+// Usual solve time: the solver stops after 2 minutes without a better rota, or at 5 minutes.
+const USUAL_SOLVE = 'Usually 2–5 minutes';
+const SLOW_AFTER_SECS = 6 * 60;
+
+// The server sends LocalDateTime as an ISO string (local time); an array form is accepted too.
+function toMillis(value) {
+    if (!value) return null;
+    if (typeof value === 'number') return value;
+    if (Array.isArray(value)) {
+        const [y, mo, d, h = 0, mi = 0, sec = 0] = value;
+        return new Date(y, mo - 1, d, h, mi, sec).getTime();
+    }
+    const ms = dayjs(value).valueOf();
+    return Number.isFinite(ms) ? ms : null;
+}
+
+/** Shown inside a period card while its rota is being generated: a moving bar and the time so far. */
+function GeneratingIndicator({ since }) {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(timer);
+    }, []);
+    const start = toMillis(since);
+    const secs = start == null ? null : Math.max(0, Math.floor((now - start) / 1000));
+    const clock = secs == null ? null : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+    const slow = secs != null && secs > SLOW_AFTER_SECS;
+    return (
+        <Box sx={{ mt: 1.5 }}>
+            <LinearProgress aria-label="Generating rota" sx={{ height: 8, borderRadius: 4 }} />
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1, mt: 0.75 }}>
+                <Typography variant="body2" sx={{ fontWeight: 500 }}>Generating rota…</Typography>
+                {clock && (
+                    <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                        {clock}
+                    </Typography>
+                )}
+            </Box>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                {slow ? 'Taking longer than usual: another rota may be generating first' : USUAL_SOLVE}.
+                {' '}It carries on if you leave this page.
+            </Typography>
+        </Box>
+    );
+}
+
 export default function PayCycleSchedule() {
     // The region is shared with the other screens (Services, Standing Pins,
     // Archived...), so picking it once carries across.
@@ -366,7 +412,7 @@ export default function PayCycleSchedule() {
 
         setSubmissionStatus(prev => ({
             ...prev,
-            [period.id]: { loading: true, success: false, error: null, reloadedPeriod: null }
+            [period.id]: { loading: true, success: false, error: null, reloadedPeriod: null, clickedAt: Date.now() }
         }));
 
         try {
@@ -400,6 +446,7 @@ export default function PayCycleSchedule() {
             setSubmissionStatus(prev => ({
                 ...prev,
                 [period.id]: {
+                    ...prev[period.id],
                     loading: false,
                     success: true,
                     error: null,
@@ -418,7 +465,7 @@ export default function PayCycleSchedule() {
 
         setSubmissionStatus(prev => ({
             ...prev,
-            [period.id]: { loading: true, success: false, error: null, reloadedPeriod: null }
+            [period.id]: { loading: true, success: false, error: null, reloadedPeriod: null, clickedAt: Date.now() }
         }));
 
         try {
@@ -455,6 +502,7 @@ export default function PayCycleSchedule() {
             setSubmissionStatus(prev => ({
                 ...prev,
                 [period.id]: {
+                    ...prev[period.id],
                     loading: false,
                     success: true,
                     error: null,
@@ -606,11 +654,19 @@ export default function PayCycleSchedule() {
                             return total > 0 ? filled / total : 0;
                         })();
                         const coveragePercent = Math.round(coverageRatio * 100);
+                        // Generate / Re-Generate clicked and the rota isn't back yet.
+                        const generating = !!submissionStatus[period.id]?.loading
+                            || (currentPeriod.hasSolveRequest && currentPeriod.solevReqStatus !== 'COMPLETED');
+                        const generatingSince = currentPeriod.solveRequestedAt || submissionStatus[period.id]?.clickedAt;
 
                         return (
                             <Grid item xs={12} sm={6} md={4} key={`${location?.value}-${period.id}`}>
-                                <Card variant="outlined" sx={{
+                                <Card variant="outlined" aria-busy={generating} sx={{
                                     position: 'relative',
+                                    ...(generating && {
+                                        borderColor: 'primary.main',
+                                        boxShadow: (theme) => `0 0 0 1px ${theme.palette.primary.main}`,
+                                    }),
                                     animation: submissionStatus[period.id]?.showUpdateIndicator ? 'pulse 1s ease-in-out infinite' : 'none',
                                     '@keyframes pulse': {
                                         '0%': { transform: 'scale(1)', boxShadow: '0 0 5px #4caf50' },
@@ -674,9 +730,7 @@ export default function PayCycleSchedule() {
                                                 ) : submissionStatus[currentPeriod.id]?.error ? (
                                                     <Alert severity="error">{submissionStatus[currentPeriod.id].error}</Alert>
                                                 ) : currentPeriod.hasSolveRequest && currentPeriod.solevReqStatus !== 'COMPLETED' ? (
-                                                    <Button variant="outlined" disabled sx={{ opacity: 0.6 }}>
-                                                        ⏳ Waiting for completion...
-                                                    </Button>
+                                                    <CircularProgress size={24} aria-label="Generating" />
                                                 ) : currentPeriod.hasSolveRequest && currentPeriod.solevReqStatus === 'COMPLETED' ? (
                                                     <Box display="flex" gap={1} flexWrap="wrap" alignItems={"right"}>
                                                         <Button
@@ -751,6 +805,8 @@ export default function PayCycleSchedule() {
 
                                             </Alert>
                                         </Box>
+
+                                        {generating && <GeneratingIndicator since={generatingSince} />}
 
                                         {currentPeriod.hasSolveRequest && currentPeriod.solevReqStatus === "COMPLETED" && (
                                             <>
