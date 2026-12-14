@@ -29,6 +29,7 @@ const blankType = () => ({
   defaultIsFollower: false,
   defaultPairsWith: '',
   lastResort: false,
+  breakRequired: true,
   countsAsWork: true,
   countsTowardWeeklyCap: true,
   countsAsLocationCoverage: true,
@@ -43,6 +44,7 @@ const FLAGS = [
   ['countsAsLocationCoverage', 'Provides location coverage', 'Fills a service’s cover requirement.'],
   ['paidHours', 'Paid hours', 'Included in projected pay hours.'],
   ['mineable', 'Mineable', 'Used when learning patterns from history.'],
+  ['breakRequired', 'Needs a statutory break', 'Templates of this type over 6 hours worked must have a 20-minute break before they save. Switch off only where HR has confirmed staff take compensatory rest instead, e.g. waking nights.'],
   ['lastResort', 'Last resort (assign last)', 'Least favourable to assign — the solver fills other types first and only uses this one when nothing better is available (e.g. FLOATING). Tune the strength in Solver Settings.'],
 ];
 
@@ -101,6 +103,7 @@ export default function ManageShiftTypes() {
       defaultIsFollower: !!t.defaultIsFollower,
       defaultPairsWith: t.defaultPairsWith ?? '',
       lastResort: !!t.lastResort,
+      breakRequired: t.breakRequired !== false,
       countsAsWork: !!t.countsAsWork,
       countsTowardWeeklyCap: !!t.countsTowardWeeklyCap,
       countsAsLocationCoverage: !!t.countsAsLocationCoverage,
@@ -139,6 +142,7 @@ export default function ManageShiftTypes() {
       defaultIsFollower: form.defaultIsFollower,
       defaultPairsWith: form.defaultPairsWith?.trim() || null,
       lastResort: form.lastResort,
+      breakRequired: form.breakRequired,
       countsAsWork: form.countsAsWork,
       countsTowardWeeklyCap: form.countsTowardWeeklyCap,
       countsAsLocationCoverage: form.countsAsLocationCoverage,
@@ -266,6 +270,7 @@ export default function ManageShiftTypes() {
                         {!t.paidHours && <Chip size="small" label="unpaid" />}
                         {!t.mineable && <Chip size="small" label="no-mine" />}
                         {t.lastResort && <Chip size="small" color="warning" label="last-resort" />}
+                        {t.breakRequired === false && <Chip size="small" color="info" label="no break needed" />}
                       </Stack>
                     </TableCell>
                     <TableCell>

@@ -97,6 +97,7 @@ const ShiftTemplateForm = () => {
     // ✅ NEW: Bulk edit state
     const [bulkEditMode, setBulkEditMode] = useState(false);
     const [affectedTemplates, setAffectedTemplates] = useState([]);
+    const [leftOutTemplates, setLeftOutTemplates] = useState([]); // same house + type, other times
     const [loadingAffected, setLoadingAffected] = useState(false);
     const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
     const [originalFormData, setOriginalFormData] = useState(null);
@@ -203,14 +204,20 @@ const ShiftTemplateForm = () => {
     const fetchAffectedTemplates = async () => {
         setLoadingAffected(true);
         try {
-            const response = await axiosInstance.get(
-                `${API_ENDPOINTS.shiftTemplates}/match`,
-                { params: bulkSelector() }
-            );
-            setAffectedTemplates(response.data || []);
+            const selector = bulkSelector();
+            const [part, all] = await Promise.all([
+                axiosInstance.get(`${API_ENDPOINTS.shiftTemplates}/match`, { params: selector }),
+                axiosInstance.get(`${API_ENDPOINTS.shiftTemplates}/match`,
+                    { params: { location: selector.location, shiftType: selector.shiftType, region: selector.region } }),
+            ]);
+            const cohort = part.data || [];
+            const inCohort = new Set(cohort.map((t) => t.id));
+            setAffectedTemplates(cohort);
+            setLeftOutTemplates((all.data || []).filter((t) => !inCohort.has(t.id)));
         } catch (err) {
             console.error('Failed to fetch matching templates:', err);
             setAffectedTemplates([]);
+            setLeftOutTemplates([]);
         } finally {
             setLoadingAffected(false);
         }
@@ -224,6 +231,7 @@ const ShiftTemplateForm = () => {
 
         if (!enabled) {
             setAffectedTemplates([]);
+            setLeftOutTemplates([]);
         }
     };
 
@@ -432,6 +440,17 @@ const ShiftTemplateForm = () => {
                                                 />
                                             ))}
                                         </Box>
+                                        {leftOutTemplates.length > 0 && (
+                                            <Typography variant="body2" sx={{ mt: 1 }}>
+                                                <strong>Not included</strong> (different times, edit each one on its own):{' '}
+                                                {leftOutTemplates
+                                                    .map((t) => `${t.dayOfWeek} ${String(t.startTime || '').slice(0, 5)}–${String(t.endTime || '').slice(0, 5)}`)
+                                                    .join(', ')}
+                                            </Typography>
+                                        )}
+                                        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
+                                            Switched-off days aren&apos;t included. To add or remove days, use the template grid.
+                                        </Typography>
                                     </Alert>
                                 ) : (
                                     <Alert severity="info">
@@ -748,6 +767,12 @@ const ShiftTemplateForm = () => {
                             Cancel
                         </Button>
                     </Box>
+                    {!saving && formData.active && breakIssues.length > 0 && (
+                        <Typography variant="body2" color="error" sx={{ mt: 1 }}>
+                            {isEditMode ? 'Update' : 'Create'} is switched off until this is fixed: {breakIssues[0]}
+                            {breakIssues.length > 1 && ` (and ${breakIssues.length - 1} more, shown above)`}
+                        </Typography>
+                    )}
                 </form>
                 </>
                 )}

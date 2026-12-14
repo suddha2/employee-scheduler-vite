@@ -34,7 +34,8 @@ export function fmtHM(minutes) {
 const label = (code) => (code ? code.replace(/_/g, ' ').toLowerCase() : 'this shift type');
 
 // Problems that would stop the template being saved, in the server's words.
-// `type` is the shift type row (countsAsWork, maxHoursPerDay); inactive templates pass.
+// `type` is the shift type row (countsAsWork, breakRequired, maxHoursPerDay); inactive templates pass.
+// A type marked as not needing a break (compensatory rest, V050) skips the break check only.
 export function breakProblems({ startTime, endTime, breakMinutes, shiftType, active = true }, type) {
   if (!active || !startTime || !endTime) return [];
   if (toMins(startTime) === toMins(endTime)) return ['Start and end are the same time.'];
@@ -44,7 +45,7 @@ export function breakProblems({ startTime, endTime, breakMinutes, shiftType, act
   if (brk >= span) return [`The break (${fmtHM(brk)}) is as long as the shift (${fmtHM(span)}).`];
   const worked = span - brk;
   const out = [];
-  if (type?.countsAsWork && worked > BREAK_AFTER_MINUTES && brk < MIN_BREAK_MINUTES) {
+  if (type?.countsAsWork && type?.breakRequired !== false && worked > BREAK_AFTER_MINUTES && brk < MIN_BREAK_MINUTES) {
     out.push(`A ${fmtHM(span)} shift needs a break of at least ${fmtHM(MIN_BREAK_MINUTES)}`
       + ` (statutory break for more than ${fmtHM(BREAK_AFTER_MINUTES)} worked)`
       + (brk === 0 ? '.' : `; ${fmtHM(brk)} is entered.`));
