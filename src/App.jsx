@@ -23,6 +23,7 @@ import ShiftTemplateForm from './pages/ShiftTemplateForm';
 import ManageShiftTypes from './pages/ManageShiftTypes';
 import ManageServices from './pages/ManageServices';
 import StandingPins from './pages/StandingPins';
+import WorkPatterns from './pages/WorkPatterns';
 import SolverSettings from './pages/SolverSettings';
 import CompareRotas from './pages/CompareRotas';
 import UsersAdminPage from './pages/UsersAdminPage';
@@ -120,6 +121,9 @@ function AppRoutes() {
                   </ProtectedRoute>} />
               <Route path="/standing-pins" element={<ProtectedRoute>
                     <Layout><StandingPins /></Layout>
+                  </ProtectedRoute>} />
+              <Route path="/work-patterns" element={<ProtectedRoute>
+                    <Layout><WorkPatterns /></Layout>
                   </ProtectedRoute>} />
               <Route path="/solver-settings" element={<ProtectedRoute>
                     <Layout><SolverSettings /></Layout>

@@ -32,6 +32,8 @@ export const API_ENDPOINTS = {
   standingPinRemoveSkipped: (id) => `${API_BASE_URL}/api/standing-pins/remove-skipped/${id}`,
   standingPinRemovals: `${API_BASE_URL}/api/standing-pins/removals`,
   standingPinUndo: (id) => `${API_BASE_URL}/api/standing-pins/removals/${id}/undo`,
+  workPatterns: `${API_BASE_URL}/api/work-patterns`,
+  workPatternByCarer: (employeeId) => `${API_BASE_URL}/api/work-patterns/${employeeId}`,
   pinAllImpact: (rotaId) => `${API_BASE_URL}/api/standing-pins/pin-all-impact/${rotaId}`,
   
   // Employee Management

@@ -20,6 +20,7 @@ import {
     Home as HomeIcon,
     HomeWork as HomeWorkIcon,
     PushPin as PushPinIcon,
+    EventRepeat as EventRepeatIcon,
     People as PeopleIcon,
     CalendarMonth as CalendarIcon,
     ChevronLeft as ChevronLeftIcon,
@@ -89,6 +90,11 @@ export default function Sidebar({ open, onClose, onToggle }) {
                 title: 'Services',
                 icon: <HomeWorkIcon />,
                 path: '/services',
+                subItem: true,
+            }, {
+                title: 'Work Patterns',
+                icon: <EventRepeatIcon />,
+                path: '/work-patterns',
                 subItem: true,
             }, {
                 title: 'Standing Pins',

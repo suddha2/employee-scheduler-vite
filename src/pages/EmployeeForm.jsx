@@ -23,11 +23,13 @@ import {
     Save as SaveIcon,
     Cancel as CancelIcon,
     Add as AddIcon,
-    Delete as DeleteIcon
+    Delete as DeleteIcon,
+    EventRepeat as EventRepeatIcon
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 import axiosInstance from '../components/axiosInstance';
 import { API_ENDPOINTS } from '../api/endpoint';
+import { setSharedRegion } from '../hooks/usePersistedState';
 import { useServiceWeights } from '../hooks/useServiceWeights';
 import { validateEmployee } from '../utils/employeeValidation';
 import { parseServiceWeights, serializeServiceWeights } from '../utils/serviceWeights';
@@ -803,61 +805,30 @@ export default function EmployeeForm() {
                             </Grid>
                         </Grid>
 
-                        {/* Work Pattern */}
-                        <Typography variant="h6" gutterBottom sx={{ mt: 4 }}>
-                            Work Pattern (Optional)
-                        </Typography>
-                        <Divider sx={{ mb: 2 }} />
-                        <Grid container spacing={3}>
-                            <Grid item xs={12} md={3}>
-                                <TextField
-                                    fullWidth
-                                    type="number"
-                                    label="Days On"
-                                    value={formData.daysOn}
-                                    onChange={handleChange('daysOn')}
-                                    error={!!errors.daysOn}
-                                    helperText={errors.daysOn}
-                                    inputProps={{ min: '0' }}
-                                />
-                            </Grid>
-                            <Grid item xs={12} md={3}>
-                                <TextField
-                                    fullWidth
-                                    type="number"
-                                    label="Days Off"
-                                    value={formData.daysOff}
-                                    onChange={handleChange('daysOff')}
-                                    error={!!errors.daysOff}
-                                    helperText={errors.daysOff}
-                                    inputProps={{ min: '0' }}
-                                />
-                            </Grid>
-                            <Grid item xs={12} md={3}>
-                                <TextField
-                                    fullWidth
-                                    type="number"
-                                    label="Weeks On"
-                                    value={formData.weekOn}
-                                    onChange={handleChange('weekOn')}
-                                    error={!!errors.weekOn}
-                                    helperText={errors.weekOn}
-                                    inputProps={{ min: '0' }}
-                                />
-                            </Grid>
-                            <Grid item xs={12} md={3}>
-                                <TextField
-                                    fullWidth
-                                    type="number"
-                                    label="Weeks Off"
-                                    value={formData.weekOff}
-                                    onChange={handleChange('weekOff')}
-                                    error={!!errors.weekOff}
-                                    helperText={errors.weekOff}
-                                    inputProps={{ min: '0' }}
-                                />
-                            </Grid>
-                        </Grid>
+                        {/* Work Pattern: kept on its own screen. The old days on/off and weeks on/off
+                            fields drove no solver rule; saved values are sent back unchanged. */}
+                        {isEditMode && (
+                            <>
+                                <Typography variant="h6" gutterBottom sx={{ mt: 4 }}>
+                                    Work Pattern
+                                </Typography>
+                                <Divider sx={{ mb: 2 }} />
+                                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                                    Usual days, two- and four-week rotas, and shifts to avoid are set on the Work Patterns screen.
+                                    Save any changes here first.
+                                </Typography>
+                                <Button
+                                    variant="outlined"
+                                    startIcon={<EventRepeatIcon />}
+                                    onClick={() => {
+                                        setSharedRegion(formData.preferredRegion);
+                                        navigate(`/work-patterns?carer=${id}`);
+                                    }}
+                                >
+                                    Open work pattern
+                                </Button>
+                            </>
+                        )}
 
                         {/* Action Buttons */}
                         <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', mt: 4 }}>

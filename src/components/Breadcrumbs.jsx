@@ -11,6 +11,7 @@ export default function Breadcrumbs({ onMenuClick, sidebarOpen }) {
         '/employees': { label: 'Employees', parent: '/dashboard' },
         '/employees/create': { label: 'Create Employee', parent: '/employees' },
         '/employees/edit': { label: 'Edit Employee', parent: '/employees' },
+        '/work-patterns': { label: 'Work Patterns', parent: '/dashboard' },
         '/paycycleSchedule': { label: 'Pay Cycle Schedule', parent: '/dashboard' },
         '/schedules': { label: 'View Schedules', parent: '/dashboard' },
         '/servicestats': { label: 'Service Statistics', parent: '/dashboard' },
