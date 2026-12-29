@@ -33,6 +33,7 @@ export const API_ENDPOINTS = {
   standingPinRemovals: `${API_BASE_URL}/api/standing-pins/removals`,
   standingPinUndo: (id) => `${API_BASE_URL}/api/standing-pins/removals/${id}/undo`,
   workPatterns: `${API_BASE_URL}/api/work-patterns`,
+  workPatternSuggest: `${API_BASE_URL}/api/work-patterns/suggest`,
   workPatternByCarer: (employeeId) => `${API_BASE_URL}/api/work-patterns/${employeeId}`,
   pinAllImpact: (rotaId) => `${API_BASE_URL}/api/standing-pins/pin-all-impact/${rotaId}`,
   

@@ -11,6 +11,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { usePersistedState, useSharedRegion } from '../hooks/usePersistedState';
 import { MiniWeekGrid } from '../components/WorkPatternGrid';
 import WorkPatternEditor from '../components/WorkPatternEditor';
+import WorkPatternSuggest from '../components/WorkPatternSuggest';
 import { MARKS, dayLong, patternStatus, suggestedCount, toEditor } from '../utils/workPatterns';
 
 const FILTERS = [['ALL', 'All carers'], ['TO_CONFIRM', 'To confirm'], ['CONFIRMED', 'Confirmed'], ['NONE', 'No pattern']];
@@ -46,6 +47,7 @@ export default function WorkPatterns() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [toast, setToast] = useState(null);
+  const [version, setVersion] = useState(0); // goes up to load the region again
   const [filter, setFilter] = usePersistedState('ui:workPatterns:filter', 'ALL');
   const [search, setSearch] = usePersistedState('ui:workPatterns:search', '');
   // The open carer is in the address, so the employee form can link straight to one.
@@ -67,7 +69,7 @@ export default function WorkPatterns() {
       .catch((e) => { if (current) { setData({ carers: [], houses: [] }); setError(e.response?.data?.error || 'Failed to load work patterns'); } })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [region]);
+  }, [region, version]);
 
   const carers = useMemo(() => data.carers.map((c) => ({ ...c, status: patternStatus(c.lines), view: toEditor(c.lines) })), [data]);
   const count = (key) => (key === 'ALL' ? carers.length : carers.filter((c) => c.status === key).length);
@@ -121,6 +123,10 @@ export default function WorkPatterns() {
           <ToggleButtonGroup exclusive size="small" value={filter} onChange={(e, v) => v && setFilter(v)} aria-label="Show" sx={{ flexWrap: 'wrap' }}>
             {FILTERS.map(([key, label]) => <ToggleButton key={key} value={key} sx={{ textTransform: 'none', px: 1.5 }}>{label} ({count(key)})</ToggleButton>)}
           </ToggleButtonGroup>
+          {canManagePeople && region && !loading && data.peoplePlanner && (
+            <WorkPatternSuggest region={region} source={data.peoplePlanner} waiting={count('TO_CONFIRM')}
+              onDone={(message) => { setToast({ message, severity: 'success' }); setVersion((v) => v + 1); }} />
+          )}
         </Box>
 
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
