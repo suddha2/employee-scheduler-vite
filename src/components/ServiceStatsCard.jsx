@@ -62,6 +62,8 @@ function recencyLabel(lastPublishedAt) {
   }
 }
 
+const fmtHours = (h) => Number(h).toLocaleString('en-GB', { maximumFractionDigits: 2 });
+
 const fmtPeriod = (p) => (p ? p.split(':').map((d) => fmtDate(d)).join(' → ') : '');
 
 function aggregateByShiftType(allStats) {
@@ -187,10 +189,18 @@ export default function ServiceStatsCard({
     const allocatedShifts = allStats.reduce((sum, s) => sum + s.allocationCount, 0);
     const coverage = totalShifts > 0 ? Math.round((allocatedShifts / totalShifts) * 100) : 0;
     const hasUnallocated = totalsByType.some(s => s.unallocatedHours > 0);
-    return { totalsByType, totalShifts, allocatedShifts, coverage, hasUnallocated };
+    // Sleep-ins get their own rows and count in the total, but not in coverage. Older backends don't send them.
+    const nonWorkByType = aggregateByShiftType(service.weeks?.flatMap(w => w.nonWorkStats ?? []) ?? []);
+    const total = [...totalsByType, ...nonWorkByType].reduce((sum, s) => ({
+      totalHours: sum.totalHours + s.totalHours,
+      allocatedHours: sum.allocatedHours + s.allocatedHours,
+      shiftCount: sum.shiftCount + s.shiftCount,
+      allocationCount: sum.allocationCount + s.allocationCount,
+    }), { totalHours: 0, allocatedHours: 0, shiftCount: 0, allocationCount: 0 });
+    return { totalsByType, nonWorkByType, total, totalShifts, allocatedShifts, coverage, hasUnallocated };
   }, [service.weeks]);
 
-  const { totalsByType, totalShifts, allocatedShifts, coverage, hasUnallocated } = summary;
+  const { totalsByType, nonWorkByType, total, totalShifts, allocatedShifts, coverage, hasUnallocated } = summary;
   const style = coverageStyle(coverage);
   const weekCount = service.weeks?.length ?? 0;
   const grandTotalLabel = weekCount > 0
@@ -241,26 +251,33 @@ export default function ServiceStatsCard({
 
         <Box sx={{ mb: 2 }}>
           <Typography variant="subtitle2">{grandTotalLabel}</Typography>
-          <Table size="small" sx={{ tableLayout: 'fixed', '& td, & th': { px: 0.5 } }}>
+          <Table size="small" sx={{ '& td, & th': { px: 0.5, fontSize: '0.8rem' } }}>
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: '40%' }}>Type</TableCell>
-                <TableCell align="right" sx={{ width: '20%' }}>Alloc</TableCell>
-                <TableCell align="right" sx={{ width: '20%' }}>Unalloc</TableCell>
-                <TableCell align="right" sx={{ width: '20%' }}>Total</TableCell>
+                <TableCell>Type</TableCell>
+                <TableCell align="right">Alloc</TableCell>
+                <TableCell align="right">Unalloc</TableCell>
+                <TableCell align="right">Total</TableCell>
+                <TableCell align="right">Hours filled</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {totalsByType.map((stat) => (
-                <TableRow key={stat.shiftType}>
-                  <TableCell>{stat.shiftType}</TableCell>
+              {[...totalsByType, ...nonWorkByType, { ...total, shiftType: 'Total' }].map((stat) => (
+                <TableRow key={stat.shiftType} sx={stat.shiftType === 'Total' ? { '& td': { fontWeight: 700 } } : undefined}>
+                  <TableCell>{stat.shiftType.replaceAll('_', ' ')}</TableCell>
                   <TableCell align="right">{stat.allocationCount}</TableCell>
                   <TableCell align="right">{stat.shiftCount - stat.allocationCount}</TableCell>
                   <TableCell align="right">{stat.shiftCount}</TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{fmtHours(stat.allocatedHours)} / {fmtHours(stat.totalHours)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
+          {nonWorkByType.length > 0 && (
+            <Typography variant="caption" color="text.secondary">
+              The total includes sleep-ins. Coverage and the shift counts above don&apos;t.
+            </Typography>
+          )}
         </Box>
 
         {service.weeks?.map((week) => {
@@ -293,7 +310,7 @@ export default function ServiceStatsCard({
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {week.shiftStats?.map((stat) => {
+                    {[...(week.shiftStats ?? []), ...(week.nonWorkStats ?? [])].map((stat) => {
                       const percent = stat.shiftCount > 0
                         ? Math.round((stat.allocationCount / stat.shiftCount) * 100)
                         : 0;

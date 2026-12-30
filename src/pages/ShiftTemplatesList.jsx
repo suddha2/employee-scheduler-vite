@@ -42,6 +42,9 @@ import { API_ENDPOINTS } from '../api/endpoint';
 import { useAuth } from '../contexts/AuthContext';
 import { breakProblems, refusalText } from '../utils/breakRules';
 
+// A service's name can differ from its rota name: "35 Golders Rise" is GOLDERS RISE on the rota.
+const serviceKey = (region, location) => `${region}|${(location || '').trim().toUpperCase()}`;
+
 const ShiftTemplatesList = () => {
     const navigate = useNavigate();
     // Role-gated: only people-managers (ADMIN/OPS_MANAGER) see Create/Edit/
@@ -66,6 +69,7 @@ const ShiftTemplatesList = () => {
     const hasFilters = !!(filters.region || filters.location || filters.shiftType || filters.dayOfWeek || filters.showInactive || filters.needsFix);
 
     const [regions, setRegions] = useState([]);
+    const [serviceNames, setServiceNames] = useState({}); // serviceKey -> service names
     // Data-driven: loaded from GET /api/shift-types (all, incl. inactive — old
     // templates may still reference a retired type and must stay filterable).
     const [shiftTypes, setShiftTypes] = useState([]);
@@ -119,7 +123,21 @@ const ShiftTemplatesList = () => {
 
     useEffect(() => {
         applyFilters();
-    }, [templates, filters, typeByCode]);
+    }, [templates, filters, typeByCode, serviceNames]);
+
+    // Service names for the search. Without them it still searches rota names.
+    useEffect(() => {
+        let current = true;
+        Promise.all(regions.map((region) => axiosInstance.get(API_ENDPOINTS.manageServices, { params: { region } })
+            .then((r) => (r.data || []).filter((s) => s.staffrotaLocation && s.name).map((s) => [serviceKey(region, s.staffrotaLocation), s.name]))
+            .catch(() => []))).then((found) => {
+            if (!current) return;
+            const names = {};
+            found.flat().forEach(([key, name]) => { names[key] = [...(names[key] || []), name]; });
+            setServiceNames(names);
+        });
+        return () => { current = false; };
+    }, [regions]);
 
     // A remembered region that no longer exists falls back to All.
     useEffect(() => {
@@ -177,11 +195,11 @@ const ShiftTemplatesList = () => {
             filtered = filtered.filter(t => t.region === filters.region);
         }
 
-        // Filter by location
-        if (filters.location) {
-            filtered = filtered.filter(t => 
-                t.location.toLowerCase().includes(filters.location.toLowerCase())
-            );
+        // Filter by location: the rota name or the service's own name
+        const wanted = (filters.location || '').trim().toLowerCase();
+        if (wanted) {
+            filtered = filtered.filter((t) => [t.location || '', ...(serviceNames[serviceKey(t.region, t.location)] || [])]
+                .some((name) => name.toLowerCase().includes(wanted)));
         }
 
         // Filter by shift type
@@ -196,6 +214,10 @@ const ShiftTemplatesList = () => {
 
         setFilteredTemplates(filtered);
     };
+
+    // The service's own name, shown beside a rota name it differs from.
+    const otherNames = (t) => (serviceNames[serviceKey(t.region, t.location)] || [])
+        .filter((name) => name.trim().toUpperCase() !== (t.location || '').trim().toUpperCase()).join(', ');
 
     const handleDelete = async () => {
         if (!templateToDelete) return;
@@ -401,6 +423,9 @@ const ShiftTemplatesList = () => {
                                                     <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                                                         {service}
                                                     </Typography>
+                                                    {otherNames(items[0]) && (
+                                                        <Typography variant="body2" color="text.secondary">{otherNames(items[0])}</Typography>
+                                                    )}
                                                     <Chip
                                                         label={`${items.length} template${items.length === 1 ? '' : 's'}`}
                                                         size="small"
