@@ -33,6 +33,8 @@ function Legend() {
       {item('n', swatch(MARKS.NEVER.bg), 'Never: firm rule')}
       {item('b', swatch('#4A4F57'), 'Barred on employee record')}
       {item('h', <Box sx={{ width: 16, height: 16, borderBottom: '4px solid #1B9E77' }} />, 'Usual house that day')}
+      {item('hn', <Box sx={{ width: 16, height: 16, borderBottom: `4px solid ${MARKS.NEVER.bg}` }} />, 'Never at a house that day')}
+      {item('ha', <Box sx={{ width: 16, height: 16, borderBottom: '4px solid #E09B1A' }} />, 'Avoid a house that day')}
     </Box>
   );
 }

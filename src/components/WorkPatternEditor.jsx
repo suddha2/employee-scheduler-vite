@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Autocomplete, Box, Button, Chip, CircularProgress, Divider, Drawer, IconButton, MenuItem, Paper, Popover, TextField,
+  Alert, Autocomplete, Box, Button, Chip, CircularProgress, Divider, Drawer, IconButton, MenuItem, Paper, TextField,
   ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import { Add as AddIcon, Close as CloseIcon, DeleteOutline as DeleteIcon } from '@mui/icons-material';
@@ -8,10 +8,10 @@ import axiosInstance from './axiosInstance';
 import { API_ENDPOINTS } from '../api/endpoint';
 import WorkPatternGrid from './WorkPatternGrid';
 import {
-  DAYS, MARKS, cellAt, dayLong, isDirty, isSuggested, newRule, problem, setCell, setCycle, toEditor, toLines,
+  DAYS, EDITOR_WEEKS, MARKS, applyToCells, dayLong, isDirty, isSuggested, newRule, problem, toEditor, toLines,
 } from '../utils/workPatterns';
 
-const NOT_SET = 'NONE';
+const CLEAR = 'CLEAR';
 
 /** Usual / Avoid / Never, in the same colours as the grid. */
 function StrengthButtons({ value, onChange, options, disabled }) {
@@ -21,7 +21,7 @@ function StrengthButtons({ value, onChange, options, disabled }) {
         <ToggleButton key={o} value={o} sx={{
           textTransform: 'none', px: 1.5,
           '&.Mui-selected, &.Mui-selected:hover': MARKS[o] ? { bgcolor: MARKS[o].bg, color: MARKS[o].fg } : {},
-        }}>{MARKS[o]?.label || 'No preference'}</ToggleButton>
+        }}>{MARKS[o]?.label || 'Clear'}</ToggleButton>
       ))}
     </ToggleButtonGroup>
   );
@@ -31,13 +31,52 @@ function Suggested() {
   return <Chip size="small" color="warning" variant="outlined" label="Suggested" />;
 }
 
+const HINTS = {
+  USUAL: ['Usual days: preferred, at any house.', 'Usual days, normally at the house chosen.'],
+  AVOID: ['Used only to fill a gap.', 'That house only to fill a gap. The rest of the day stays as it is.'],
+  NEVER: ['Firm rule: a shift can be left empty because of it.', 'Never at that house. The rest of the day stays as it is.'],
+  CLEAR: ['Removes everything set on the days, houses included.', 'Removes only that house from the days.'],
+};
+const NO_DAYS = new Set();
+
+/** Sets every selected day in one go: usual, avoid or never, anywhere or at chosen houses. */
+function DaysBar({ selected, houseOptions, message, canUndo, onApply, onUndo, onSelectAll, onSelectNone }) {
+  const [strength, setStrength] = useState('USUAL');
+  const [houses, setHouses] = useState([]);
+  const n = selected.size;
+  const days = `${n} day${n === 1 ? '' : 's'}`;
+  const apply = () => onApply(strength, houses,
+    `${strength === CLEAR ? 'Cleared' : MARKS[strength].label}${houses.length ? ` at ${houses.join(', ')}` : ''} on ${days}. Not saved yet.`);
+  return (
+    <Box sx={{ bgcolor: 'action.hover', borderRadius: 1, p: 1.5, mb: 1.5 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1.5 }}>
+        <Typography variant="body2" fontWeight={600} aria-live="polite" sx={{ flexGrow: 1 }}>{n ? `${days} selected` : 'Select days below'}</Typography>
+        <Button size="small" onClick={onSelectAll}>All 4 weeks</Button>
+        <Button size="small" onClick={onSelectNone} disabled={!n}>Clear selection</Button>
+        <Button size="small" onClick={onUndo} disabled={!canUndo}>Undo</Button>
+      </Box>
+      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, flexWrap: 'wrap' }}>
+        <StrengthButtons value={strength} options={['USUAL', 'AVOID', 'NEVER', CLEAR]} onChange={setStrength} />
+        <Autocomplete multiple size="small" options={houseOptions} value={houses} onChange={(e, v) => setHouses(v)} sx={{ flex: '1 1 200px', bgcolor: 'background.paper' }}
+          renderInput={(p) => <TextField {...p} label="At" placeholder={houses.length ? '' : 'Any house'} InputLabelProps={{ ...p.InputLabelProps, shrink: true }} />} />
+        <Button variant="contained" onClick={apply} disabled={!n} sx={{ height: 40 }}>Apply</Button>
+      </Box>
+      <Typography variant="caption" component="p" color="text.secondary" aria-live="polite" sx={{ mt: 1, minHeight: 20 }}>
+        {message || HINTS[strength][houses.length ? 1 : 0]}
+      </Typography>
+    </Box>
+  );
+}
+
 /** One carer's work pattern, in a panel beside the list. */
 export default function WorkPatternEditor({ carer, houses, shiftTypes, readOnly, hasNext, onClose, onSaved, onError }) {
   const [editor, setEditor] = useState(null);
-  const [picked, setPicked] = useState(null); // { anchor, week, day }
+  const [selected, setSelected] = useState(NO_DAYS); // cell keys
+  const [undo, setUndo] = useState([]); // the grid before each apply
+  const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { setEditor(carer ? toEditor(carer.lines) : null); setPicked(null); }, [carer]);
+  useEffect(() => { setEditor(carer ? toEditor(carer.lines, EDITOR_WEEKS) : null); setSelected(NO_DAYS); setUndo([]); setMessage(''); }, [carer]);
 
   const houseOptions = useMemo(() => {
     const used = (carer?.lines || []).map((l) => l.location).filter(Boolean);
@@ -52,8 +91,20 @@ export default function WorkPatternEditor({ carer, houses, shiftTypes, readOnly,
   const notes = [...new Set(editor.gridLines.map((l) => l.note).filter(Boolean))];
   const changed = isDirty(editor);
   const blocked = problem(editor);
-  const cell = picked && cellAt(editor, picked.week, picked.day);
   const lastChange = carer.lines.filter((l) => l.updatedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+
+  const select = (keys) => { setSelected(keys); setMessage(''); };
+  const selectAll = () => select(new Set(Object.keys(editor.cells).filter((key) => !carer.barredDays.some((d) => key.endsWith(`-${d}`)))));
+  const applyDays = (strength, atHouses, done) => {
+    setUndo((u) => [...u, { cells: editor.cells, gridDirty: editor.gridDirty }]);
+    setEditor(applyToCells(editor, selected, strength, atHouses));
+    setMessage(done);
+  };
+  const undoDays = () => {
+    setEditor({ ...editor, ...undo[undo.length - 1] });
+    setUndo(undo.slice(0, -1));
+    setMessage('Last change undone.');
+  };
 
   const setRule = (key, change) => setEditor((e) => ({
     ...e, rules: e.rules.map((r) => (r.key === key ? { ...r, ...change, dirty: true } : r)),
@@ -83,7 +134,7 @@ export default function WorkPatternEditor({ carer, houses, shiftTypes, readOnly,
   };
 
   return (
-    <Drawer anchor="right" open onClose={close} PaperProps={{ sx: { width: { xs: '100%', sm: 660 }, display: 'flex', flexDirection: 'column' } }}>
+    <Drawer anchor="right" open onClose={close} PaperProps={{ sx: { width: { xs: '100%', sm: 760 }, display: 'flex', flexDirection: 'column' } }}>
       <Box sx={{ px: 3, py: 2, display: 'flex', alignItems: 'flex-start', gap: 1 }}>
         <Box sx={{ flexGrow: 1 }}>
           <Typography variant="h6" component="h2">{carer.carer}</Typography>
@@ -107,21 +158,17 @@ export default function WorkPatternEditor({ carer, houses, shiftTypes, readOnly,
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, flexWrap: 'wrap' }}>
           <Typography variant="subtitle1" component="h3" fontWeight={600}>Days</Typography>
           {gridSuggested && <Suggested />}
-          <Box sx={{ flexGrow: 1 }} />
-          <TextField select size="small" label="Repeats" value={editor.cycle} disabled={readOnly} sx={{ minWidth: 150 }}
-            onChange={(e) => setEditor(setCycle(editor, Number(e.target.value)))}>
-            <MenuItem value={1}>Every week</MenuItem>
-            <MenuItem value={2}>Every 2 weeks</MenuItem>
-            <MenuItem value={4}>Every 4 weeks</MenuItem>
-          </TextField>
         </Box>
-        <WorkPatternGrid editor={editor} barredDays={carer.barredDays} readOnly={readOnly}
-          onPick={(anchor, week, day) => setPicked({ anchor, week, day })} />
-        {editor.cycle > 1 && (
-          <Typography variant="caption" color="text.secondary" component="p">
-            {editor.cycle === 2 ? 'Week 1 is weeks 1 and 3 of each pay period; week 2 is weeks 2 and 4.' : 'Weeks 1 to 4 are the weeks of each pay period.'}
-          </Typography>
+        {!readOnly && (
+          <DaysBar selected={selected} houseOptions={houseOptions} message={message} canUndo={undo.length > 0}
+            onApply={applyDays} onUndo={undoDays} onSelectAll={selectAll} onSelectNone={() => select(NO_DAYS)} />
         )}
+        <WorkPatternGrid editor={editor} barredDays={carer.barredDays} readOnly={readOnly} selected={selected} onSelect={select} />
+        <Typography variant="caption" color="text.secondary" component="p">
+          Weeks 1 to 4 are the weeks of each pay period.
+          {!readOnly && ' Drag or Shift-click for a block, Ctrl-click to add days, or click a day name or week.'}
+          {' '}Days and houses set here don&apos;t affect shift-lead shifts.
+        </Typography>
         {notes.map((n) => <Typography key={n} variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{n}</Typography>)}
         {carer.barredDays.length > 0 && (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
@@ -132,7 +179,7 @@ export default function WorkPatternEditor({ carer, houses, shiftTypes, readOnly,
         <Divider sx={{ my: 3 }} />
         <Typography variant="subtitle1" component="h3" fontWeight={600}>Shift rules</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          Shifts this carer avoids or never does, at one house or everywhere.
+          Shift types this carer avoids or never does, or a house on every day. Set a house on certain days in the grid above.
         </Typography>
         {editor.rules.length === 0 && <Typography variant="body2" sx={{ mb: 1.5 }}>None.</Typography>}
         {editor.rules.map((r) => (
@@ -183,29 +230,6 @@ export default function WorkPatternEditor({ carer, houses, shiftTypes, readOnly,
           </Box>
         </>
       )}
-
-      <Popover open={!!picked} anchorEl={picked?.anchor} onClose={() => setPicked(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}>
-        {picked && (
-          <Box sx={{ p: 2, width: 380 }}>
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>{dayLong(picked.day)}{editor.cycle > 1 ? `, week ${picked.week}` : ''}</Typography>
-            <StrengthButtons value={cell.mark || NOT_SET} options={[NOT_SET, 'USUAL', 'AVOID', 'NEVER']}
-              onChange={(v) => {
-                const mark = v === NOT_SET ? null : v;
-                // a house to be at makes no sense on a day they don't work
-                setEditor(setCell(editor, picked.week, picked.day, { mark, houses: mark === 'AVOID' || mark === 'NEVER' ? [] : cell.houses }));
-              }} />
-            <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 1, minHeight: 20 }}>
-              {cell.mark ? MARKS[cell.mark].hint : 'The solver can use this day freely.'}
-            </Typography>
-            {cell.mark !== 'AVOID' && cell.mark !== 'NEVER' && (
-              <Autocomplete multiple size="small" options={houseOptions} value={cell.houses} sx={{ mt: 1.5 }}
-                onChange={(e, v) => setEditor(setCell(editor, picked.week, picked.day, { ...cell, houses: v }))}
-                renderInput={(p) => <TextField {...p} label="Usually at" placeholder={cell.houses.length ? '' : 'Any house'} InputLabelProps={{ ...p.InputLabelProps, shrink: true }} />} />
-            )}
-            <Box sx={{ textAlign: 'right', mt: 1.5 }}><Button size="small" onClick={() => setPicked(null)}>Done</Button></Box>
-          </Box>
-        )}
-      </Popover>
     </Drawer>
   );
 }
